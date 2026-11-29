@@ -12,7 +12,7 @@
 * 統計画面：どのバンドにどのくらい接続していたかの時間集計 。  
 * 詳細設定：各パラメータの表示オンオフやCSV保存先選択の画面 。  
 <img width="270" height="601" alt="3_統計画面" src="https://github.com/user-attachments/assets/e0769782-6fa8-4aee-8269-0d35c9daf4c0" />
-<img width="270" height=570" alt="5_詳細設定1" src="https://github.com/user-attachments/assets/5f4c07cb-6aba-4e3e-8fa9-c839da55ebb0" />
+<img width="270" height="572" alt="5_詳細設定1ver2" src="https://github.com/user-attachments/assets/fd5ee503-3b93-443b-ab57-337bde48be2e" />
 <img width="270" height="378" alt="6_詳細設定2" src="https://github.com/user-attachments/assets/c44f357d-e494-4f2b-8eed-f2917f4b4444" />
 
 * 通知ドロワー：通知カードでの詳細表示状態 。
@@ -32,7 +32,8 @@
 * 5G NSA/SA および 4G CA状態のリアルタイム判別。  
 * Android標準APIでは取得困難な物理レイヤー情報の dumpsys 解析による補完。  
 * [NEW] 基地局からのアクセス規制（Barring）指示のリアルタイム検知と可視化。  
-* [NEW] 各セル情報の取得元（Android標準APIか、モデムの生ダンプか）の表示機能。  
+* [NEW] 各セル情報の取得元（Android標準APIか、モデムの生ダンプか）の表示機能。
+* <img width="270" height="573" alt="詳細画面_標準" src="https://github.com/user-attachments/assets/41ddd486-3c81-44a7-a36f-14196390c2aa" />
 * 品質スコア（QL）の独自算出と理論上限速度の推定。  
 * キャリアや周波数に基づくバンド名の動的推測。  
 * Googleマップ等での解析に使えるかもしれない位置情報付きCSVログ保存 。
@@ -90,8 +91,11 @@ dumpsys の生データから mBarringInfo を抽出し、
 リアルタイムに検知します。  
 規制を検知した場合は、通知やオーバーレイの最上部にアラート  
 （例：🚨規制: Data(10s)）が割り込み表示されます。  
-詳細設定から、テスト用の「デモモード」や、規制されていないサービスの  
-「常時表示」を切り替えることが可能です。
+詳細設定から、テスト用の「デモモード」や、
+規制されていないサービスの「常時表示」を切り替えることが可能です。  
+<img width="270" height="233" alt="規制検知デモ1" src="https://github.com/user-attachments/assets/f20348c2-ae71-4820-b2ed-915b195b74af" />
+<img width="270" height="308" alt="規制検知デモ2" src="https://github.com/user-attachments/assets/faa5552c-a6d6-46c4-b9ce-ec3c5c51d46c" />
+
 
 ### 9.詳細設定
 ・一応デュアルSIMに対応しています。  
