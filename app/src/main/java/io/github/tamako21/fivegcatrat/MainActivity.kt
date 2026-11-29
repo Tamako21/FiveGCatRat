@@ -205,6 +205,9 @@ class MainActivity : AppCompatActivity() {
             val switchShowCong = dialogView.findViewById<Switch>(R.id.switchShowCong)
             val switchShowLevel = dialogView.findViewById<Switch>(R.id.switchShowLevel)
             val switchShowTa = dialogView.findViewById<Switch>(R.id.switchShowTa) // ★追加
+            val switchShowBarring = dialogView.findViewById<Switch>(R.id.switchShowBarring) // ★アクセス規制検知
+            val switchShowBarringAll = dialogView.findViewById<Switch>(R.id.switchShowBarringAll) //★アクセス規制検知全表示
+            val switchDemoBarring = dialogView.findViewById<Switch>(R.id.switchDemoBarring) // ★アクセス規制検知デモ
 
             val bandOptions = arrayOf("Bandと周波数の両方 (B1 2.1G)", "Bandのみ (B1)", "周波数のみ (2.1G)")
             spinnerBandDisp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, bandOptions)
@@ -219,6 +222,13 @@ class MainActivity : AppCompatActivity() {
             switchShowCong.isChecked = prefs.getBoolean("pref_show_congestion", false)
             switchShowLevel.isChecked = prefs.getBoolean("pref_show_level", false)
             switchShowTa.isChecked = prefs.getBoolean("pref_show_ta", true)
+            switchShowBarring.isChecked = prefs.getBoolean("pref_show_barring", true)
+            switchShowBarringAll.isChecked = prefs.getBoolean("pref_show_barring_all", false)
+            switchDemoBarring.isChecked = prefs.getBoolean("pref_demo_barring", false)
+            switchShowBarringAll.isEnabled = switchShowBarring.isChecked
+            switchShowBarring.setOnCheckedChangeListener { _, isChecked ->
+                switchShowBarringAll.isEnabled = isChecked
+            }
 
             val spinnerModeDialog = dialogView.findViewById<Spinner>(R.id.spinnerModeDialog)
             val spinnerValueFormatDialog = dialogView.findViewById<Spinner>(R.id.spinnerValueFormatDialog)
@@ -387,6 +397,9 @@ class MainActivity : AppCompatActivity() {
                         .putBoolean("pref_show_congestion", switchShowCong.isChecked)
                         .putBoolean("pref_show_level", switchShowLevel.isChecked)
                         .putBoolean("pref_show_ta", switchShowTa.isChecked)
+                        .putBoolean("pref_show_barring", switchShowBarring.isChecked)
+                        .putBoolean("pref_show_barring_all", switchShowBarringAll.isChecked)
+                        .putBoolean("pref_demo_barring", switchDemoBarring.isChecked)
                         .putString("ping_custom_ip", editPingCustomIp.text.toString().trim())
                         .putBoolean("csv_logging_enabled", switchCsvLogDialog.isChecked)
                         .putBoolean("csv_log_all_cells", switchCsvLogAllCells.isChecked)
@@ -671,6 +684,7 @@ class MainActivity : AppCompatActivity() {
                 val sinr = obj.optInt("sinr", UNAVAILABLE_VALUE)
                 val carrier = obj.optString("carrier", "")
                 val isEmergency = obj.optBoolean("isEmergency", false)
+                val source = obj.optString("source", "")
 
                 val ci = obj.optLong("ci", -1L)
                 val enbStr = if (ci > 0L && ci != 2147483647L && ci != Long.MAX_VALUE) {
@@ -707,6 +721,7 @@ class MainActivity : AppCompatActivity() {
 
                 val pciStr = if (pci > 0) pci.toString() else "不明"
                 val carrierStr = if (carrier.isNotEmpty()) " $carrier" else ""
+                val sourceBadge = if (source.isNotEmpty()) " [$source]" else ""
                 val prefix = if (type.contains("5G")) "n" else "B"
                 val freqName = getFrequencyName(band, type == "5G")
 
@@ -717,11 +732,11 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val titleStr = if (isEmergency) {
-                    "🚨 緊急通報専用 [$role] $bandName / PCI: $pciStr$enbStr$carrierStr"
+                    "🚨 緊急通報専用 [$role] $bandName / PCI: $pciStr$enbStr$carrierStr$sourceBadge"
                 } else if (isNCell) {
-                    "$type[$role] $bandName / PCI: $pciStr$enbStr$carrierStr"
+                    "$type[$role] $bandName / PCI: $pciStr$enbStr$carrierStr$sourceBadge"
                 } else {
-                    "$type[$role] $bandName (${if (bw>0) "${bw}MHz" else "不明"})  /  PCI: $pciStr$enbStr$carrierStr"
+                    "$type[$role] $bandName (${if (bw>0) "${bw}MHz" else "不明"})  /  PCI: $pciStr$enbStr$carrierStr$sourceBadge"
                 }
 
                 val freqStr = "中心周波数: $realFreq (ARFCN: $arfcn)"
@@ -791,6 +806,8 @@ class MainActivity : AppCompatActivity() {
         val showQl = prefs.getBoolean("pref_show_ql", true)
         val showTa = prefs.getBoolean("pref_show_ta", true)
 
+        pipeGraphView.isQlTextEnabled = showQl
+
         try {
             val array = JSONArray(jsonStr)
             val graphDataList = mutableListOf<PipeGraphView.CellGraphData>()
@@ -852,7 +869,7 @@ class MainActivity : AppCompatActivity() {
                         valStr = valStr,
                         distance = distanceStr, // ★変更
                         congestionSymbol = congestionSymbol,
-                        ql = if (showQl) obj.getInt("ql") else -1
+                        ql = obj.getInt("ql")
                     ))
                 }
             }

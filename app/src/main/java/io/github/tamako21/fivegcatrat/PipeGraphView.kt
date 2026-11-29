@@ -14,6 +14,8 @@ class PipeGraphView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
+    var isQlTextEnabled: Boolean = true //テキストとしてQLを表示するかどうかのフラグ
+
     // グラフの描画に必要なデータをまとめたデータクラス
     data class CellGraphData(
         val type: String,             // "4G" や "5G"
@@ -108,78 +110,72 @@ class PipeGraphView @JvmOverloads constructor(
             }
         }
 
-        // 塗りつぶし部分のX座標（枠線の内側）
+// 塗りつぶし部分のX座標（枠線の内側）
         val fillStartX = pipeStartX + strokeW
         val fillEndX = pipeEndX - strokeW
 
-        // 1. 実効帯域幅（品質レベルに応じた塗りつぶし）の描画
         var currentEffY = endY
-        cells.forEachIndexed { index, cell ->
-            // QL(品質)を掛けて実際に使えているであろう帯域幅を算出
-            val effBw = cell.bwMhz * (cell.ql / 10f)
-            val effHeight = effBw * pxPerMhz
-            if (effHeight > 0) {
-                val topY = currentEffY - effHeight
-                val baseColor = colors[index % colors.size]
-                fillPaint.color = Color.argb(180, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-                canvas.drawRect(fillStartX, topY, fillEndX, currentEffY, fillPaint)
-                currentEffY = topY
-            }
-        }
-
-        // 2. 物理帯域幅（外枠）とテキストの描画
         var currentPhysY = endY
         val halfStroke = strokeW / 2f
 
+        // 【1周目のループ】塗りつぶし（実効帯域）と外枠（物理帯域）だけを先にすべて描画する
         cells.forEachIndexed { index, cell ->
-            val physHeight = cell.bwMhz * pxPerMhz
-            val topY = currentPhysY - physHeight
             val baseColor = colors[index % colors.size]
 
-            pipeLinePaint.color = baseColor
+            // ① 塗りつぶしの描画
+            val effBw = cell.bwMhz * (cell.ql / 10f)
+            val effHeight = effBw * pxPerMhz
+            if (effHeight > 0) {
+                val fillTopY = currentEffY - effHeight
+                fillPaint.color = Color.argb(180, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                canvas.drawRect(fillStartX, fillTopY, fillEndX, currentEffY, fillPaint)
+                currentEffY = fillTopY
+            }
 
-            // ★変更: 毎回新しく作らず、用意しておいた箱(pipeRect)の数値を更新して使い回す
-            pipeRect.set(pipeStartX + halfStroke, topY + halfStroke, pipeEndX - halfStroke, currentPhysY - halfStroke)
+            // ② 外枠の描画
+            val physHeight = cell.bwMhz * pxPerMhz
+            val topPhysY = currentPhysY - physHeight
+
+            pipeLinePaint.color = baseColor
+            pipeRect.set(pipeStartX + halfStroke, topPhysY + halfStroke, pipeEndX - halfStroke, currentPhysY - halfStroke)
             canvas.drawRect(pipeRect, pipeLinePaint)
 
-            // ★変更: ここからテキストのはみ出し対策ロジック
+            currentPhysY = topPhysY
+        }
+
+        // 【2周目のループ】テキストだけを最後に最前面へ描画する
+        var textPhysY = endY // テキスト描画用にY座標トラッカーをリセット
+        cells.forEach { cell ->
+            val physHeight = cell.bwMhz * pxPerMhz
+            val topPhysY = textPhysY - physHeight
+
+            // ③ テキストの描画
             val prefix = if (cell.type == "5G") "" else ""
             val freqStr = cell.realFreq.replace(" MHz", "MHz")
-
-            // 短縮版と詳細版のテキストを用意
             val shortStr = "[${cell.role}] $prefix${cell.band} $freqStr ${cell.bwMhz}MHz"
-            val qlText = if (cell.ql >= 0) "QL${cell.ql}" else ""
+            val qlText = if (isQlTextEnabled && cell.ql >= 0) "QL${cell.ql}" else ""
             var infoStr = "$shortStr ${cell.valStr} $qlText ${cell.distance} ${cell.congestionSymbol}".replace(Regex("\\s+"), " ").trim()
 
-            // 一旦デフォルトの文字サイズで高さを計算
             infoTextPaint.textSize = 13f * density
             var textHeight = infoTextPaint.descent() - infoTextPaint.ascent()
 
-            // 枠の高さに余裕がない場合の処理（文字サイズを動的に縮小する）
             if (physHeight < textHeight * 1.5f) {
-                // まず文字サイズを少し小さくしてみる
                 infoTextPaint.textSize = 10f * density
                 textHeight = infoTextPaint.descent() - infoTextPaint.ascent()
-
-                // それでも枠に対して文字が大きい（5MHzなど）場合は、短縮版のテキストに切り替える
                 if (physHeight < textHeight * 1.2f) {
                     infoStr = shortStr
-                    // 極端に狭い場合はさらに文字を小さくする
                     if (physHeight < textHeight) {
                         infoTextPaint.textSize = 8.5f * density
-                        textHeight = infoTextPaint.descent() - infoTextPaint.ascent()
                     }
                 }
             }
 
-            // 上下の中央を計算して文字を描画
-            val centerY = currentPhysY - (physHeight / 2f)
+            val centerY = textPhysY - (physHeight / 2f)
             val textY = centerY - ((infoTextPaint.descent() + infoTextPaint.ascent()) / 2f)
-
+            // テキストに影(ShadowLayer)をつけているので、背景色に被ってもクッキリ読めるはずです
             canvas.drawText(infoStr, startX + (graphWidth / 2f), textY, infoTextPaint)
 
-            // 次のセルのためにY座標を更新
-            currentPhysY = topY
+            textPhysY = topPhysY
         }
     }
 }

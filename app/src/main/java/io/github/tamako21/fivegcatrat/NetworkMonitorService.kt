@@ -243,7 +243,7 @@ class NetworkMonitorService : Service() {
     private var isEndcAnchor = false // 4Gが5G NSAのアンカーとして働いているかのフラグ
 
     // 解析してUIに送るための最終的なセル情報データクラス
-    private data class ChannelData(val isRegistered: Boolean, var isPrimary: Boolean, val type: String, var band: String, val bwMhz: Int, var earfcn: Int, var pci: Int, var rsrp: Int = UNAVAILABLE_VALUE, var rsrq: Int = UNAVAILABLE_VALUE, var sinr: Int = UNAVAILABLE_VALUE, var ql: Int = 0, var cqi: Int = UNAVAILABLE_VALUE, var ta: Int = UNAVAILABLE_VALUE, var ci: Long = -1L, var mcc: Int = UNAVAILABLE_VALUE, var mnc: Int = UNAVAILABLE_VALUE, var isDuplicate: Boolean = false, var estimatedMbps: Double = 0.0)
+    private data class ChannelData(val isRegistered: Boolean, var isPrimary: Boolean, val type: String, var band: String, val bwMhz: Int, var earfcn: Int, var pci: Int, var rsrp: Int = UNAVAILABLE_VALUE, var rsrq: Int = UNAVAILABLE_VALUE, var sinr: Int = UNAVAILABLE_VALUE, var ql: Int = 0, var cqi: Int = UNAVAILABLE_VALUE, var ta: Int = UNAVAILABLE_VALUE, var ci: Long = -1L, var mcc: Int = UNAVAILABLE_VALUE, var mnc: Int = UNAVAILABLE_VALUE, var isDuplicate: Boolean = false, var estimatedMbps: Double = 0.0, var source: String = "")
 
     // 標準APIから取得したセル情報データクラス
     private data class ParsedCell(val isRegistered: Boolean, val type: String, val bands: List<String>, val earfcn: Int, val pci: Int, val rsrp: Int, val rsrq: Int, val sinr: Int, val cqi: Int, val ta: Int, val bwKhz: Int, val ci: Long, val mcc: Int, val mnc: Int, var used: Boolean = false)
@@ -526,6 +526,40 @@ class NetworkMonitorService : Service() {
             isEmergency = targetPhoneBlock.contains("mIsEmergencyOnly=true") || targetPhoneBlock.contains("registrationState=EMERGENCY")
         }
 
+        // ▼▼▼ ここからアクセス規制検知 追加 ▼▼▼
+        var barringAlertStr = ""
+        var currentBarringList = emptyList<BarringServiceInfo>()
+        try {
+            val isBarringEnabled = prefs.getBoolean("pref_show_barring", true)
+            val isDemoMode = prefs.getBoolean("pref_demo_barring", false)
+
+            if (isBarringEnabled) {
+                currentBarringList = if (isDemoMode) {
+                    // デモモード: Data(4) を規制中、他を正常にするダミーデータ
+                    listOf(
+                        BarringServiceInfo(3, "NONE", false, 0, 0),
+                        BarringServiceInfo(4, "CONDITIONAL", true, 50, 10),
+                        BarringServiceInfo(6, "NONE", false, 0, 0),
+                        BarringServiceInfo(7, "NONE", false, 0, 0),
+                        BarringServiceInfo(8, "NONE", false, 0, 0),
+                        BarringServiceInfo(1001, "NONE", false, 0, 0),
+                        BarringServiceInfo(1002, "NONE", false, 0, 0)
+                    )
+                } else {
+                    BarringInfoParser.parse(targetPhoneBlock)
+                }
+
+                // 規制中のサービスを抽出して最優先のアラート文字を作る
+                val activeBarrings = currentBarringList.filter { it.isBarred }
+                if (activeBarrings.isNotEmpty()) {
+                    val info = activeBarrings.first()
+                    val secStr = if (info.timeSeconds > 0) "(${info.timeSeconds}s)" else ""
+                    barringAlertStr = " 🚨規制: ${info.serviceName}$secStr"
+                }
+            }
+        } catch (e: Exception) {
+            logErrorToFile(e, "parseAndFormatData_Barring")
+        }
         // 2. 基地局ID（PCI）と周波数帯（Band, EARFCN）のマッピングを先に作っておく
         val pciToBandMap = mutableMapOf<Int, Pair<String, Int>>()
         val idMatch = Regex("CellIdentity[A-Za-z]+:\\{([^}]+)\\}").findAll(targetPhoneBlock)
@@ -587,6 +621,7 @@ class NetworkMonitorService : Service() {
             val pci = Regex("mPhysicalCellId=(-?\\d+)").find(block)?.groupValues?.get(1)?.toIntOrNull() ?: -1
             val band = Regex("mBand=(\\d+)").find(block)?.groupValues?.get(1) ?: "?"
             val ch = ChannelData(true, isPrimary, type, band, bwKhz / 1000, earfcn, pci)
+            ch.source = "Dump" // とりあえずDump由来としてマーク
 
             // バンド名が不明な場合は、先ほど作ったマップから推測して補完
             if (ch.band == "0" || ch.band == "?" || ch.band == "2147483647") {
@@ -611,6 +646,7 @@ class NetworkMonitorService : Service() {
 
             if (stdMatch != null && stdMatch.rsrp != UNAVAILABLE_VALUE) {
                 stdMatch.used = true // 使用済みフラグを立てて、他のセルへのコピー（誤表示）を防ぐ
+                ch.source = "API/Dump" // APIの情報で肉付けできたので両方
                 matchRsrp = stdMatch.rsrp; matchRsrq = stdMatch.rsrq; matchSinr = stdMatch.sinr; matchCqi = stdMatch.cqi; matchTa = stdMatch.ta; matchCi = stdMatch.ci; matchMcc = stdMatch.mcc; matchMnc = stdMatch.mnc
             } else {
                 // 標準APIで見つからなければ、先ほどプールしたdumpsys側のデータから探す
@@ -639,6 +675,7 @@ class NetworkMonitorService : Service() {
             val isPri = !hasPrimary
 
             val ch = ChannelData(true, isPri, dump.type, dump.bands.firstOrNull() ?: "?", dump.bwKhz / 1000, dump.earfcn, dump.pci)
+            ch.source = "Dump" // Dumpにしかないデータ
             ch.rsrp = dump.rsrp
             ch.rsrq = dump.rsrq
             ch.sinr = dump.sinr
@@ -664,6 +701,7 @@ class NetworkMonitorService : Service() {
             val isPri = !hasPrimary
 
             val ch = ChannelData(true, isPri, std.type, std.bands.firstOrNull() ?: "?", std.bwKhz / 1000, std.earfcn, std.pci)
+            ch.source = "API" // APIにしかないデータ
             ch.rsrp = std.rsrp
             ch.rsrq = std.rsrq
             ch.sinr = std.sinr
@@ -684,6 +722,7 @@ class NetworkMonitorService : Service() {
                 val bwKhz = Regex("mRegistered=YES.*?mBandwidth=(\\d+)").find(targetPhoneBlock)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 val type = if (band == "78" || band == "79" || band.toIntOrNull()?.let { it > 100 } == true) "5G" else "4G"
                 val ch = ChannelData(true, true, type, band, bwKhz / 1000, primaryStd.earfcn, primaryStd.pci, primaryStd.rsrp, primaryStd.rsrq, primaryStd.sinr, 0, primaryStd.cqi, primaryStd.ta, primaryStd.ci, primaryStd.mcc, primaryStd.mnc)
+                ch.source = "API/Dump" // APIとDump両方にあるデータ
                 calculateQualityAndSpeed(ch)
                 channels.add(ch)
             }
@@ -787,6 +826,7 @@ class NetworkMonitorService : Service() {
                 }
 
                 val ch = ChannelData(false, false, std.type, bandStr, 0, std.earfcn, std.pci, std.rsrp, std.rsrq, std.sinr, 0, std.cqi, std.ta, std.ci, mccFinal, mncFinal)
+                ch.source = "API" // APIにあるデータ
                 calculateQualityAndSpeed(ch)
                 channels.add(ch)
             }
@@ -805,6 +845,7 @@ class NetworkMonitorService : Service() {
                     }
 
                     val ch = ChannelData(false, false, dump.type, bandStr, 0, dump.earfcn, dump.pci, dump.rsrp, dump.rsrq, dump.sinr, 0, dump.cqi, dump.ta, dump.ci, mccFinal, mncFinal)
+                    ch.source = "Dump" // Dumpにあるデータ
                     calculateQualityAndSpeed(ch)
                     channels.add(ch)
                     dump.used = true
@@ -919,20 +960,22 @@ class NetworkMonitorService : Service() {
 
         // 圏外や待機時の表示処理
         if (activeChannels.isEmpty()) {
+            val standbyAlert = if (barringAlertStr.isNotEmpty()) "\n$barringAlertStr" else ""
+
             if (isWifiConnected() && prefs.getBoolean("ping_on_wifi", false)) {
-                forceUpdateNotificationData("Wi-Fi", "", "Wi-Fi接続中", "Ping監視中...")
-                updateOverlay("Wi-Fi接続中$pingAlertStr", pingDisplayStr, emptyList())
-                sendUiUpdateIntent(emptyList(), "Wi-Fi接続中", dumpsysRaw, standardCells, dumpsysPool)
+                forceUpdateNotificationData("Wi-Fi", "", "Wi-Fi接続中", "Ping監視中...$standbyAlert")
+                updateOverlay("Wi-Fi接続中$pingAlertStr$standbyAlert", pingDisplayStr, emptyList())
+                sendUiUpdateIntent(emptyList(), "Wi-Fi接続中$standbyAlert", dumpsysRaw, standardCells, dumpsysPool)
                 return
             } else if (inService && !isEmergency) {
-                forceUpdateNotificationData("待機", "", "電波情報取得中...", "データ取得待ち")
+                forceUpdateNotificationData("待機", "", "電波情報取得中...", "データ取得待ち$standbyAlert")
                 removeOverlay()
-                sendUiUpdateIntent(emptyList(), "電波情報取得中...", dumpsysRaw, standardCells, dumpsysPool)
+                sendUiUpdateIntent(emptyList(), "電波情報取得中...$standbyAlert", dumpsysRaw, standardCells, dumpsysPool)
                 return
             } else if (!isEmergency) {
-                forceUpdateNotificationData("圏外", "", "圏外", "データ通信未確立")
+                forceUpdateNotificationData("圏外", "", "圏外", "データ通信未確立$standbyAlert")
                 removeOverlay()
-                sendUiUpdateIntent(emptyList(), "圏外", dumpsysRaw, standardCells, dumpsysPool)
+                sendUiUpdateIntent(emptyList(), "圏外$standbyAlert", dumpsysRaw, standardCells, dumpsysPool)
                 return
             }
         }
@@ -960,7 +1003,13 @@ class NetworkMonitorService : Service() {
 
         var passiveCongestionAlert = "" // (現在は無効化されている推測パケ詰まりアラート用)
 
-        val finalAlertStr = if (pingAlertStr.isNotEmpty()) pingAlertStr else passiveCongestionAlert
+        val finalAlertStr = if (barringAlertStr.isNotEmpty()) {
+            barringAlertStr
+        } else if (pingAlertStr.isNotEmpty()) {
+            pingAlertStr
+        } else {
+            passiveCongestionAlert
+        }
 
         if (finalAlertStr.isNotEmpty() && lastAlertState != finalAlertStr) {
             addHistoryEvent("${finalAlertStr.trim()} 発生", "#FFF176")
@@ -1028,8 +1077,25 @@ class NetworkMonitorService : Service() {
         else if (!hasNR && !isCa && isEndcAnchor) { iconText = if (displayMode == 1) "4G/eLTE" else "4G"; titleBase = "4G(アンカー)" }
         else { iconText = "4G"; titleBase = "4G" }
 
-        val titleShort = if (isEmergency) titleBase else "$titleBase - $titleSuffixShort$speedStrShort"
-        val titleLong = if (isEmergency) titleBase else "$titleBase - $titleSuffixLong$speedStrLong"
+        // 通知用の短縮テキスト（末尾に 🚨規制: Data(10s) などのアラートを結合）
+        val titleShort = if (isEmergency) titleBase else "$titleBase - $titleSuffixShort$speedStrShort" + (if (finalAlertStr.isNotEmpty()) " $finalAlertStr" else "")
+
+        var barringDetailsStr = ""
+        if (currentBarringList.isNotEmpty()) {
+            val isBarringAll = prefs.getBoolean("pref_show_barring_all", false)
+
+            // 常時表示がオフなら、規制中(isBarred == true)のサービスだけ残す
+            val displayList = if (isBarringAll) currentBarringList else currentBarringList.filter { it.isBarred }
+
+            if (displayList.isNotEmpty()) {
+                barringDetailsStr = "\n\n【基地局アクセス規制状態】\n" + displayList.joinToString("\n") {
+                    "・${it.serviceName}: ${it.barringType}" + if (it.isBarred) " (確率:${it.factor}% 待機:${it.timeSeconds}s)" else ""
+                }
+            }
+        }
+
+        // アプリ画面(tvSummary)に送られるテキスト
+        val titleLong = if (isEmergency) titleBase else "$titleBase - $titleSuffixLong$speedStrLong" + (if (finalAlertStr.isNotEmpty()) "\n$finalAlertStr" else "") + barringDetailsStr
 
         val iconParts = iconText.split("/")
         val topText = iconParts[0]
@@ -1136,6 +1202,7 @@ class NetworkMonitorService : Service() {
                 obj.put("rsrpLv", getSignalLevel(ch.rsrp))
                 obj.put("rsrqLv", getRsrqLevel(ch.rsrq, ch.type == "5G"))
                 obj.put("ql", ch.ql)
+                obj.put("source", ch.source) // データソース表示
 
                 val realFreqStr = getFrequencyFromArfcn(ch.band, ch.earfcn, ch.type == "5G")
                 val freqMhz = realFreqStr.replace(" MHz", "").toDoubleOrNull() ?: 2000.0
@@ -1312,12 +1379,14 @@ class NetworkMonitorService : Service() {
                 val nRsrp = normalize(ch.rsrp.toDouble(), -110.0, -70.0)
                 val baseQuality = (nSinr * 0.9 + nRsrp * 0.1)
                 val congestionMultiplier = normalize(ch.rsrq.toDouble(), -20.0, -3.0)
+                val rsrpLoss = if (ch.rsrp < -100) normalize(ch.rsrp.toDouble(), -115.0, -100.0) else 1.0
                 qf = baseQuality * congestionMultiplier
             } else if (is5G && !isMmWave) {
                 val nSinr = normalize(ch.sinr.toDouble(), 0.0, 35.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -75.0)
                 val baseQuality = (nSinr * 0.85 + nRsrp * 0.15)
                 val congestionMultiplier = normalize(ch.rsrq.toDouble(), -24.0, -10.0)
+                val rsrpLoss = if (ch.rsrp < -105) normalize(ch.rsrp.toDouble(), -120.0, -105.0) else 1.0
                 qf = baseQuality * congestionMultiplier
             } else if (isMmWave) {
                 val nSinr = normalize(ch.sinr.toDouble(), 0.0, 40.0)
@@ -1325,6 +1394,7 @@ class NetworkMonitorService : Service() {
                 val baseQuality = (nSinr * 0.75 + nRsrp * 0.25)
                 val nRsrqRaw = normalize(ch.rsrq.toDouble(), -18.0, -11.0)
                 val congestionMultiplier = Math.pow(nRsrqRaw, 2.0)
+                val rsrpLoss = if (ch.rsrp < -110) normalize(ch.rsrp.toDouble(), -125.0, -110.0) else 1.0
                 qf = baseQuality * congestionMultiplier
             }
         } else {
@@ -1332,15 +1402,18 @@ class NetworkMonitorService : Service() {
             if (is4G) {
                 val nRsrq = normalize(ch.rsrq.toDouble(), -19.0, -5.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -110.0, -70.0)
+                val rsrpLoss = if (ch.rsrp < -100) normalize(ch.rsrp.toDouble(), -115.0, -100.0) else 1.0
                 qf = (nRsrq * 0.8 + nRsrp * 0.2)
             } else if (is5G && !isMmWave) {
                 val nRsrq = normalize(ch.rsrq.toDouble(), -22.0, -10.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -75.0)
+                val rsrpLoss = if (ch.rsrp < -105) normalize(ch.rsrp.toDouble(), -120.0, -105.0) else 1.0
                 qf = (nRsrq * 0.75 + nRsrp * 0.25)
             } else if (isMmWave) {
                 val nRsrqRaw = normalize(ch.rsrq.toDouble(), -18.0, -11.0)
                 val nRsrq = Math.pow(nRsrqRaw, 2.5)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -90.0)
+                val rsrpLoss = if (ch.rsrp < -110) normalize(ch.rsrp.toDouble(), -125.0, -110.0) else 1.0
                 qf = (nRsrq * 0.6 + nRsrp * 0.4)
             }
         }

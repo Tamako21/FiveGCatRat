@@ -13,9 +13,9 @@ android {
     defaultConfig {
         applicationId = "io.github.tamako21.fivegcatrat"
         minSdk = 31
-        targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.6"
+        targetSdk = 37
+        versionCode = 10
+        versionName = "0.1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -33,6 +33,9 @@
         <Switch android:id="@+id/switchShowTa" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TA (推定距離) を表示" />
         <Switch android:id="@+id/switchShowLevel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="評価値 (Lv.X) を表示" />
         <Switch android:id="@+id/switchShowCong" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="混雑度予測 (○, △など) を表示" />
+        <Switch android:id="@+id/switchShowBarring" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="アクセス規制(Barring)の検知を表示" />
+        <Switch android:id="@+id/switchShowBarringAll" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="24dp" android:text="↳ 規制がないサービスも常時表示" />
+        <Switch android:id="@+id/switchDemoBarring" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="【テスト用】規制検知のデモモード" android:textColor="#FF9800" />
 
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#444444" android:layout_marginVertical="12dp"/>
 
