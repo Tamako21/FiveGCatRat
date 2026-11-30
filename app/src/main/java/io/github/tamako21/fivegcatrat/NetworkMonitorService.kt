@@ -1380,14 +1380,14 @@ class NetworkMonitorService : Service() {
                 val baseQuality = (nSinr * 0.9 + nRsrp * 0.1)
                 val congestionMultiplier = normalize(ch.rsrq.toDouble(), -20.0, -3.0)
                 val rsrpLoss = if (ch.rsrp < -100) normalize(ch.rsrp.toDouble(), -115.0, -100.0) else 1.0
-                qf = baseQuality * congestionMultiplier
+                qf = baseQuality * congestionMultiplier * rsrpLoss
             } else if (is5G && !isMmWave) {
                 val nSinr = normalize(ch.sinr.toDouble(), 0.0, 35.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -75.0)
                 val baseQuality = (nSinr * 0.85 + nRsrp * 0.15)
                 val congestionMultiplier = normalize(ch.rsrq.toDouble(), -24.0, -10.0)
                 val rsrpLoss = if (ch.rsrp < -105) normalize(ch.rsrp.toDouble(), -120.0, -105.0) else 1.0
-                qf = baseQuality * congestionMultiplier
+                qf = baseQuality * congestionMultiplier * rsrpLoss
             } else if (isMmWave) {
                 val nSinr = normalize(ch.sinr.toDouble(), 0.0, 40.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -90.0)
@@ -1395,7 +1395,7 @@ class NetworkMonitorService : Service() {
                 val nRsrqRaw = normalize(ch.rsrq.toDouble(), -18.0, -11.0)
                 val congestionMultiplier = Math.pow(nRsrqRaw, 2.0)
                 val rsrpLoss = if (ch.rsrp < -110) normalize(ch.rsrp.toDouble(), -125.0, -110.0) else 1.0
-                qf = baseQuality * congestionMultiplier
+                qf = baseQuality * congestionMultiplier * rsrpLoss
             }
         } else {
             overhead = 0.80
@@ -1403,18 +1403,18 @@ class NetworkMonitorService : Service() {
                 val nRsrq = normalize(ch.rsrq.toDouble(), -19.0, -5.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -110.0, -70.0)
                 val rsrpLoss = if (ch.rsrp < -100) normalize(ch.rsrp.toDouble(), -115.0, -100.0) else 1.0
-                qf = (nRsrq * 0.8 + nRsrp * 0.2)
+                qf = (nRsrq * 0.8 + nRsrp * 0.2) * rsrpLoss
             } else if (is5G && !isMmWave) {
                 val nRsrq = normalize(ch.rsrq.toDouble(), -22.0, -10.0)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -75.0)
                 val rsrpLoss = if (ch.rsrp < -105) normalize(ch.rsrp.toDouble(), -120.0, -105.0) else 1.0
-                qf = (nRsrq * 0.75 + nRsrp * 0.25)
+                qf = (nRsrq * 0.75 + nRsrp * 0.25) * rsrpLoss
             } else if (isMmWave) {
                 val nRsrqRaw = normalize(ch.rsrq.toDouble(), -18.0, -11.0)
                 val nRsrq = Math.pow(nRsrqRaw, 2.5)
                 val nRsrp = normalize(ch.rsrp.toDouble(), -115.0, -90.0)
                 val rsrpLoss = if (ch.rsrp < -110) normalize(ch.rsrp.toDouble(), -125.0, -110.0) else 1.0
-                qf = (nRsrq * 0.6 + nRsrp * 0.4)
+                qf = (nRsrq * 0.6 + nRsrp * 0.4) * rsrpLoss
             }
         }
 
